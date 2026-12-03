@@ -1,0 +1,154 @@
+Absolutely. As an IT Desktop Support technician, creating a System Restore Point before performing maintenance is one of the best practices you can follow.
+
+For example, before you:
+- Install or uninstall software.
+- Update or reinstall device drivers.
+- Modify Windows registry settings.
+- Change Windows services.
+- Perform performance optimization.
+- Troubleshoot Windows issues.
+You should create a restore point first.
+
+1. What is a System Restore Point?
+A System Restore Point is a snapshot of certain Windows system settings and configuration at a particular time.
+If a driver installation or Windows configuration change causes problems, you may be able to roll back to an earlier system state.
+
+
+
+
+
+
+
+
+tt00cd75.pages.labranet.jamk.fi
+
+
+What it protects:
+- Windows system files.
+- Registry configuration.
+- Installed application and driver changes (where supported).
+
+What it does NOT protect:
+- Personal documents, photos and videos.
+- VMware .vmdk virtual disks.
+- Complete Windows backup.
+- Guaranteed recovery from disk failure.
+For customer machines, use a separate backup solution for important customer data.
+
+2. PowerShell script – Create Restore Point
+Save this file as:
+
+Create_Windows_RestorePoint.ps1
+
+
+
+# =====================================================
+# WINDOWS 10/11 - SYSTEM RESTORE POINT TOOL
+# IT Desktop Support Technician
+# =====================================================
+
+# Check Administrator privileges
+$IsAdmin = ([Security.Principal.WindowsPrincipal](
+    [Security.Principal.WindowsIdentity]::GetCurrent()
+)).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+
+if (-not $IsAdmin) {
+    Write-Host "ERROR: Run PowerShell as Administrator." -ForegroundColor Red
+    exit 1
+}
+
+$Drive = "$($env:SystemDrive)\"
+$Description = "IT_Maintenance_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "       WINDOWS RESTORE POINT TOOL"
+Write-Host "========================================" -ForegroundColor Cyan
+
+Write-Host "`nComputer Name: $env:COMPUTERNAME"
+Write-Host "Windows Drive: $Drive"
+Write-Host "Restore Point: $Description"
+
+# Check available system drive
+if (-not (Test-Path $Drive)) {
+    Write-Host "System drive not found." -ForegroundColor Red
+    exit 1
+}
+
+# Check current protection status
+Write-Host "`nChecking System Protection..." -ForegroundColor Yellow
+
+$Protection = Get-CimInstance `
+    -Namespace root/default `
+    -ClassName SystemRestoreConfig `
+    -ErrorAction SilentlyContinue
+
+# Enable System Protection if necessary
+try {
+    Enable-ComputerRestore -Drive $Drive -ErrorAction Stop
+    Write-Host "System Protection enabled/requested." -ForegroundColor Green
+}
+catch {
+    Write-Host "Could not enable protection: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Open System Protection settings and configure it manually."
+    exit 1
+}
+
+# Create restore point
+Write-Host "`nCreating System Restore Point..." -ForegroundColor Yellow
+
+try {
+    Checkpoint-Computer `
+        -Description $Description `
+        -RestorePointType MODIFY_SETTINGS `
+        -ErrorAction Stop
+
+    Write-Host "`nSUCCESS: Restore Point Created!" -ForegroundColor Green
+}
+catch {
+    Write-Host "`nRestore Point Creation Failed." -ForegroundColor Red
+    Write-Host $_.Exception.Message
+    Write-Host "`nPossible reasons:"
+    Write-Host "1. A restore point was created within the last 24 hours."
+    Write-Host "2. System Protection is not fully configured."
+    Write-Host "3. Insufficient shadow storage."
+    Write-Host "4. Volume Shadow Copy service or Windows policy issue."
+}
+
+# Show restore points
+Write-Host "`nAvailable Restore Points:" -ForegroundColor Cyan
+
+Get-ComputerRestorePoint -ErrorAction SilentlyContinue |
+Sort-Object SequenceNumber -Descending |
+Select-Object -First 10 SequenceNumber, Description,
+@{N="Created";E={
+    [Management.ManagementDateTimeConverter]::ToDateTime($_.CreationTime)
+}} |
+Format-Table -AutoSize
+
+Write-Host "`nRestore Point Tool Completed." -ForegroundColor Green
+
+
+
+
+
+3. How to run
+Open PowerShell as Administrator:
+Set-ExecutionPolicy -Scope Process Bypass -Force
+
+cd "$env:USERPROFILE\Desktop"
+
+.\Create_Windows_RestorePoint.ps1
+
+
+4. If System Protection is disabled
+You can configure it manually:
+1. Press Win + R.
+2. Enter sysdm.cpl.
+3. Open the System Protection tab.
+4. Select the Windows system drive (usually C:).
+5. Click Configure.
+6. Select Turn on system protection.
+7. Allocate suitable disk space, for example 5–10%, depending on available storage.
+8. Click Apply.
